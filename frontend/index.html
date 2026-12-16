@@ -1,0 +1,820 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3x3 Rubik's Cube Solver</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #101827;
+            color: white;
+            text-align: center;
+            padding: 25px;
+            margin: 0;
+        }
+
+        button {
+            background: #16a34a;
+            color: white;
+            padding: 12px 20px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            margin: 5px;
+        }
+
+        button:hover {
+            background: #15803d;
+        }
+
+        button:disabled {
+            background: #64748b;
+            cursor: not-allowed;
+        }
+
+        .camera-section {
+            max-width: 700px;
+            margin: 30px auto;
+            background: #1e293b;
+            padding: 20px;
+            border-radius: 12px;
+        }
+
+        .camera-container {
+            width: min(100%, 450px);
+            aspect-ratio: 1 / 1;
+            margin: 20px auto;
+            position: relative;
+            overflow: hidden;
+            background: black;
+            border-radius: 12px;
+        }
+
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .scan-grid {
+            position: absolute;
+            inset: 15%;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            pointer-events: none;
+            border: 2px solid white;
+        }
+
+        .scan-grid div {
+            border: 1px solid white;
+            background: rgba(255,255,255,0.06);
+        }
+
+        .faces {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+            gap: 20px;
+            max-width: 900px;
+            margin: 30px auto;
+        }
+
+        .face {
+            background: #1e293b;
+            padding: 15px;
+            border-radius: 12px;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(3, 48px);
+            justify-content: center;
+            gap: 5px;
+        }
+
+        .grid select {
+            width: 48px;
+            height: 48px;
+            border-radius: 6px;
+            font-size: 11px;
+        }
+
+        .captured-list {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+            gap: 12px;
+            margin-top: 20px;
+        }
+
+        .captured-card {
+            background: #334155;
+            padding: 10px;
+            border-radius: 8px;
+        }
+
+        .captured-card img {
+            width: 100%;
+            aspect-ratio: 1;
+            object-fit: cover;
+            border-radius: 6px;
+        }
+
+        #result {
+            max-width: 750px;
+            margin: 25px auto;
+            text-align: left;
+            background: #1e293b;
+            padding: 20px;
+            border-radius: 12px;
+        }
+
+        .move {
+            padding: 8px;
+            border-bottom: 1px solid #475569;
+        }
+
+        .error {
+            color: #f87171;
+        }
+
+        .success {
+            color: #4ade80;
+        }
+
+        .hint {
+            color: #cbd5e1;
+            font-size: 14px;
+        }
+    </style>
+</head>
+
+<body>
+
+<h1>3×3 Rubik's Cube Solver</h1>
+
+<p>Capture your cube using the camera or enter colours manually.</p>
+
+<!-- CAMERA SECTION -->
+
+<div class="camera-section">
+
+    <h2>Camera Scanner</h2>
+
+    <p>Place one complete face of your cube inside the scanning grid.</p>
+
+    <div class="camera-container">
+
+        <video id="camera" autoplay playsinline muted></video>
+
+        <div class="scan-grid">
+            <div></div><div></div><div></div>
+            <div></div><div></div><div></div>
+            <div></div><div></div><div></div>
+        </div>
+
+    </div>
+
+    <button onclick="startCamera()">Start Camera</button>
+
+    <button onclick="stopCamera()">Stop Camera</button>
+
+    <br><br>
+
+    <label for="faceSelector">Select face to capture:</label>
+
+    <select id="faceSelector" style="width:150px;height:40px;">
+        <option value="U">U - Upper</option>
+        <option value="R">R - Right</option>
+        <option value="F">F - Front</option>
+        <option value="D">D - Down</option>
+        <option value="L">L - Left</option>
+        <option value="B">B - Back</option>
+    </select>
+
+    <br><br>
+
+    <button onclick="captureFace()">Capture Face</button>
+
+    <button onclick="resetCaptures()">Reset Captures</button>
+
+    <h3 id="progress">Captured: 0 / 6 faces</h3>
+
+    <div class="captured-list" id="capturedList"></div>
+
+    <br>
+
+    <button id="detectButton" onclick="detectColours()" disabled>
+        Detect Colours
+    </button>
+
+    <button id="capturedSolveButton" onclick="solveCapturedCube()" disabled>
+        Solve Captured Cube
+    </button>
+
+    <p id="cameraStatus">Camera is not running.</p>
+
+    <p id="detectionStatus" class="hint">
+        Capture all six faces to enable colour detection.
+    </p>
+
+</div>
+
+<!-- MANUAL COLOUR ENTRY -->
+
+<h2>Manual Colour Entry</h2>
+
+<p>
+    U = White | R = Red | F = Green |
+    D = Yellow | L = Orange | B = Blue
+</p>
+
+<p class="hint">
+    Check the detected colours below. Correct any mistakes before solving.
+</p>
+
+<div class="faces" id="faces"></div>
+
+<button onclick="solveCube()">
+    Solve Cube (Manual / Corrected Colours)
+</button>
+
+<div id="result"></div>
+
+<canvas id="captureCanvas" hidden></canvas>
+
+<script>
+
+// FACE NAMES
+
+const faceNames = {
+    U: "Upper - White",
+    R: "Right - Red",
+    F: "Front - Green",
+    D: "Down - Yellow",
+    L: "Left - Orange",
+    B: "Back - Blue"
+};
+
+// DISPLAY COLOURS
+
+const colours = {
+    U: "#ffffff",
+    R: "#ef4444",
+    F: "#22c55e",
+    D: "#facc15",
+    L: "#fb923c",
+    B: "#3b82f6"
+};
+
+const faceOrder = ["U", "R", "F", "D", "L", "B"];
+
+const faces = document.getElementById("faces");
+
+let cameraStream = null;
+
+let capturedFaces = {};
+
+let detectedFaces = null;
+
+
+// CREATE MANUAL COLOUR GRIDS
+
+for (let face of faceOrder) {
+
+    let card = document.createElement("div");
+
+    card.className = "face";
+
+    card.innerHTML = `
+        <h3>${faceNames[face]}</h3>
+        <div class="grid"></div>
+    `;
+
+    faces.appendChild(card);
+
+    const grid = card.querySelector(".grid");
+
+    for (let i = 0; i < 9; i++) {
+
+        let select = document.createElement("select");
+
+        select.dataset.face = face;
+
+        select.innerHTML = `
+            <option value="">?</option>
+            <option value="U">White</option>
+            <option value="R">Red</option>
+            <option value="F">Green</option>
+            <option value="D">Yellow</option>
+            <option value="L">Orange</option>
+            <option value="B">Blue</option>
+        `;
+
+        if (i === 4) {
+            select.value = face;
+            select.disabled = true;
+        }
+
+        select.addEventListener("change", () => {
+            select.style.background =
+                colours[select.value] || "white";
+        });
+
+        if (i === 4) {
+            select.style.background = colours[face];
+        }
+
+        grid.appendChild(select);
+    }
+}
+
+
+// START CAMERA
+
+async function startCamera() {
+
+    const status = document.getElementById("cameraStatus");
+
+    try {
+
+        if (!navigator.mediaDevices ||
+            !navigator.mediaDevices.getUserMedia) {
+
+            throw new Error(
+                "Camera unavailable. Open the application using localhost."
+            );
+        }
+
+        cameraStream = await navigator.mediaDevices.getUserMedia({
+            video: {
+                facingMode: "environment"
+            },
+            audio: false
+        });
+
+        const video = document.getElementById("camera");
+
+        video.srcObject = cameraStream;
+
+        await video.play();
+
+        status.textContent = "Camera started successfully.";
+
+        status.className = "success";
+
+    } catch (error) {
+
+        status.textContent = "Camera error: " + error.message;
+
+        status.className = "error";
+
+    }
+}
+
+
+// STOP CAMERA
+
+function stopCamera() {
+
+    if (cameraStream) {
+
+        cameraStream.getTracks().forEach(track => track.stop());
+
+        cameraStream = null;
+
+        document.getElementById("camera").srcObject = null;
+
+        document.getElementById("cameraStatus").textContent =
+            "Camera stopped.";
+
+    }
+}
+
+
+// CAPTURE FACE
+
+function captureFace() {
+
+    const video = document.getElementById("camera");
+
+    if (!cameraStream || !video.videoWidth) {
+
+        alert("Start the camera first!");
+
+        return;
+    }
+
+    const canvas = document.getElementById("captureCanvas");
+
+    const context = canvas.getContext("2d");
+
+    const width = video.videoWidth;
+
+    const height = video.videoHeight;
+
+    const size = Math.min(width, height);
+
+    const startX = (width - size) / 2;
+
+    const startY = (height - size) / 2;
+
+    canvas.width = 600;
+
+    canvas.height = 600;
+
+    context.drawImage(
+        video,
+        startX,
+        startY,
+        size,
+        size,
+        0,
+        0,
+        600,
+        600
+    );
+
+    const selectedFace =
+        document.getElementById("faceSelector").value;
+
+    capturedFaces[selectedFace] =
+        canvas.toDataURL("image/jpeg", 0.9);
+
+    detectedFaces = null;
+
+    document.getElementById("capturedSolveButton").disabled = true;
+
+    document.getElementById("detectionStatus").textContent =
+        "Capture complete. Detect colours again after all six faces are ready.";
+
+    updateCapturedFaces();
+
+    const nextFace = faceOrder.find(face => !capturedFaces[face]);
+
+    if (nextFace) {
+
+        document.getElementById("faceSelector").value = nextFace;
+
+    }
+
+}
+
+
+// UPDATE CAPTURE PROGRESS
+
+function updateCapturedFaces() {
+
+    const count = Object.keys(capturedFaces).length;
+
+    document.getElementById("progress").textContent =
+        `Captured: ${count} / 6 faces`;
+
+    document.getElementById("detectButton").disabled = count !== 6;
+
+    const list = document.getElementById("capturedList");
+
+    list.innerHTML = "";
+
+    for (let face of faceOrder) {
+
+        const card = document.createElement("div");
+
+        card.className = "captured-card";
+
+        if (capturedFaces[face]) {
+
+            const title = document.createElement("b");
+
+            title.textContent = face;
+
+            const img = document.createElement("img");
+
+            img.src = capturedFaces[face];
+
+            img.alt = `Captured ${face} face`;
+
+            const status = document.createElement("p");
+
+            status.className = "success";
+
+            status.textContent = "Captured";
+
+            card.append(title, img, status);
+
+        } else {
+
+            card.innerHTML = `<b>${face}</b><p>Not captured</p>`;
+
+        }
+
+        list.appendChild(card);
+
+    }
+
+}
+
+
+// RESET CAPTURES
+
+function resetCaptures() {
+
+    capturedFaces = {};
+
+    detectedFaces = null;
+
+    updateCapturedFaces();
+
+    document.getElementById("faceSelector").value = "U";
+
+    document.getElementById("capturedSolveButton").disabled = true;
+
+    document.getElementById("detectionStatus").textContent =
+        "Captures reset. Capture all six faces again.";
+
+    document.getElementById("result").innerHTML = "";
+
+}
+
+
+// FILL MANUAL GRIDS WITH DETECTED COLOURS
+
+function fillColourGrids(detected) {
+
+    for (let face of faceOrder) {
+
+        const stickers = document.querySelectorAll(
+            `select[data-face="${face}"]`
+        );
+
+        for (let i = 0; i < 9; i++) {
+
+            const sticker = stickers[i];
+
+            if (i === 4) {
+
+                sticker.value = face;
+
+                sticker.style.background = colours[face];
+
+                continue;
+            }
+
+            sticker.value = detected[face][i];
+
+            sticker.style.background =
+                colours[sticker.value] || "white";
+
+        }
+
+    }
+
+}
+
+
+// DETECT COLOURS USING BACKEND
+
+async function detectColours() {
+
+    const status = document.getElementById("detectionStatus");
+
+    const detectButton = document.getElementById("detectButton");
+
+    const solveButton = document.getElementById("capturedSolveButton");
+
+    if (faceOrder.some(face => !capturedFaces[face])) {
+
+        status.textContent = "Please capture all six faces first.";
+
+        status.className = "error";
+
+        return;
+    }
+
+    detectButton.disabled = true;
+
+    solveButton.disabled = true;
+
+    status.className = "";
+
+    status.textContent =
+        "Sending images to backend. Detecting colours...";
+
+    try {
+
+        const response = await fetch("/detect", {
+
+            method: "POST",
+
+            headers: {
+                "Content-Type": "application/json"
+            },
+
+            body: JSON.stringify({
+                images: capturedFaces
+            })
+
+        });
+
+        const answer = await response.json();
+
+        if (!response.ok || !answer.success) {
+
+            let message =
+                answer.error ||
+                answer.message ||
+                "Colour detection failed.";
+
+            if (answer.counts) {
+                message += " Sticker counts: " +
+                    JSON.stringify(answer.counts);
+            }
+
+            status.textContent = message;
+
+            status.className = "error";
+
+            detectButton.disabled = false;
+
+            return;
+        }
+
+        if (!answer.faces) {
+
+            throw new Error(
+                "Backend did not return detected face colours."
+            );
+
+        }
+
+        detectedFaces = answer.faces;
+
+        fillColourGrids(detectedFaces);
+
+        status.textContent =
+            "Colours detected successfully! Check the grids below.";
+
+        status.className = "success";
+
+        solveButton.disabled = false;
+
+    } catch (error) {
+
+        status.textContent =
+            "Detection request failed: " + error.message;
+
+        status.className = "error";
+
+        detectButton.disabled = false;
+
+    }
+
+}
+
+
+// SOLVE CAPTURED CUBE
+
+async function solveCapturedCube() {
+
+    if (!detectedFaces) {
+
+        document.getElementById("detectionStatus").textContent =
+            "Detect colours first.";
+
+        return;
+    }
+
+    await solveCube();
+
+}
+
+
+// SOLVE CUBE
+
+async function solveCube() {
+
+    const data = {
+        faces: {}
+    };
+
+    for (let face of faceOrder) {
+
+        data.faces[face] = [];
+
+        const stickers = document.querySelectorAll(
+            `select[data-face="${face}"]`
+        );
+
+        for (let sticker of stickers) {
+
+            if (!sticker.value) {
+
+                document.getElementById("result").innerHTML =
+                    '<p class="error">Fill all stickers first.</p>';
+
+                return;
+            }
+
+            data.faces[face].push(sticker.value);
+
+        }
+
+    }
+
+    const result = document.getElementById("result");
+
+    result.innerHTML = "Solving...";
+
+    try {
+
+        const response = await fetch("/solve", {
+
+            method: "POST",
+
+            headers: {
+                "Content-Type": "application/json"
+            },
+
+            body: JSON.stringify(data)
+
+        });
+
+        const answer = await response.json();
+
+        if (!response.ok || !answer.success) {
+
+            result.innerHTML =
+                `<p class="error">${answer.error || "Unable to solve cube."}</p>`;
+
+            return;
+        }
+
+        let moves = answer.solution || [];
+
+        if (typeof moves === "string") {
+
+            moves = moves.trim()
+                ? moves.trim().split(/\s+/)
+                : [];
+
+        }
+
+        result.innerHTML = `
+
+            <h2 class="success">Solution Found!</h2>
+
+            <p>Move count: ${answer.move_count ?? moves.length}</p>
+
+            <p>${answer.description || ""}</p>
+
+            <h3>Moves</h3>
+
+            <p>
+                ${moves.length
+                    ? moves.join(" → ")
+                    : "Cube is already solved!"}
+            </p>
+
+            ${(answer.explained_moves || []).map((item, index) => `
+
+                <div class="move">
+
+                    ${index + 1}.
+                    <b>${item.move}</b>
+                    - ${item.explanation}
+
+                </div>
+
+            `).join("")}
+
+        `;
+
+    } catch (error) {
+
+        result.innerHTML =
+            '<p class="error">Backend connection failed. Check that the server is running.</p>';
+
+    }
+
+}
+
+
+// CLEAN UP CAMERA
+
+window.addEventListener("beforeunload", stopCamera);
+
+
+// INITIALIZE PAGE
+
+updateCapturedFaces();
+
+</script>
+
+</body>
+</html>
